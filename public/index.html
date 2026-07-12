@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>🌟 班级积分乐园</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- 🎀 背景装饰元素 -->
+  <div class="bg-decorations" aria-hidden="true">
+    <span class="deco deco-1">⭐</span>
+    <span class="deco deco-2">🌸</span>
+    <span class="deco deco-3">🎀</span>
+    <span class="deco deco-4">💫</span>
+    <span class="deco deco-5">🌈</span>
+    <span class="deco deco-6">✨</span>
+    <span class="deco deco-7">🎵</span>
+    <span class="deco deco-8">💖</span>
+    <span class="deco deco-9">🍀</span>
+    <span class="deco deco-10">🦋</span>
+    <span class="deco deco-11">🎪</span>
+    <span class="deco deco-12">🌺</span>
+  </div>
+
+  <!-- ==================== 主应用容器 ==================== -->
+  <div id="app">
+
+    <!-- ========== 屏幕1：模式选择 ========== -->
+    <section id="screen-mode-select" class="screen">
+
+      <div class="mode-select-container">
+        <h1 class="app-title">
+          <span class="title-icon">🏫</span>
+          班级积分乐园
+          <span class="title-sub">Class Points Paradise</span>
+        </h1>
+
+        <div class="mode-cards">
+          <!-- 老师入口 -->
+          <button class="mode-card mode-teacher" data-action="enter-teacher-login">
+            <span class="mode-icon">👩‍🏫</span>
+            <span class="mode-name">老师模式</span>
+            <span class="mode-desc">管理学生 · 加减积分 · 管理商城</span>
+          </button>
+
+          <!-- 学生入口 -->
+          <button class="mode-card mode-student" data-action="enter-student-select">
+            <span class="mode-icon">🎒</span>
+            <span class="mode-name">学生模式</span>
+            <span class="mode-desc">查看积分 · 兑换奖励 · 我的记录</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== 屏幕2：老师登录 ========== -->
+    <section id="screen-teacher-login" class="screen hidden">
+      <div class="login-container">
+        <button class="btn-back" data-action="back-to-mode-select">← 返回</button>
+        <div class="login-card">
+          <span class="login-icon">🔐</span>
+          <h2>老师验证</h2>
+          <p class="login-hint">请输入老师密码进入管理模式</p>
+          <form class="login-form" data-action="teacher-login-submit">
+            <input type="password" id="teacher-password" class="input-login"
+                   placeholder="请输入密码" autocomplete="off">
+            <p class="login-error" id="login-error"></p>
+            <button type="submit" class="btn btn-primary btn-login">进入老师模式</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== 屏幕3：老师面板 ========== -->
+    <section id="screen-teacher" class="screen hidden">
+      <!-- 顶部栏 -->
+      <header class="teacher-header">
+        <button class="btn-back" data-action="teacher-logout">← 退出</button>
+        <h2 class="header-title">👩‍🏫 老师管理面板</h2>
+        <div class="header-actions">
+          <button class="btn btn-sm btn-outline" data-action="export-data">📥 导出数据</button>
+          <button class="btn btn-sm btn-outline" data-action="import-data">📤 导入数据</button>
+          <input type="file" id="import-file-input" accept=".json" class="hidden">
+        </div>
+      </header>
+
+      <!-- 标签导航 -->
+      <nav class="tab-bar">
+        <button class="tab-btn active" data-tab="teacher-students" data-action="switch-teacher-tab">
+          👥 学生管理
+        </button>
+        <button class="tab-btn" data-tab="teacher-permanent" data-action="switch-teacher-tab">
+          🏪 常驻商城
+        </button>
+        <button class="tab-btn" data-tab="teacher-limited" data-action="switch-teacher-tab">
+          ⏰ 限时商城
+        </button>
+        <button class="tab-btn" data-tab="teacher-history" data-action="switch-teacher-tab">
+          📋 兑换记录
+        </button>
+      </nav>
+
+      <!-- 标签内容区 -->
+      <div class="tab-content" id="teacher-tab-content">
+        <!-- 由 JS 动态渲染 -->
+      </div>
+    </section>
+
+    <!-- ========== 屏幕4：学生选择 ========== -->
+    <section id="screen-student-select" class="screen hidden">
+      <div class="student-select-container">
+        <button class="btn-back" data-action="back-to-mode-select">← 返回</button>
+        <h2 class="section-title">🎒 选择你的名字</h2>
+        <div class="search-box">
+          <span class="search-icon">🔍</span>
+          <input type="text" id="student-search" class="input-search"
+                 placeholder="搜索你的名字…" autocomplete="off">
+        </div>
+        <div class="student-grid" id="student-select-grid">
+          <!-- 由 JS 动态渲染 -->
+        </div>
+        <p class="empty-state hidden" id="no-students-msg">
+          🏫 还没有学生哦，请老师先添加～
+        </p>
+      </div>
+    </section>
+
+    <!-- ========== 屏幕5：学生面板 ========== -->
+    <section id="screen-student" class="screen hidden">
+      <!-- 顶部栏 -->
+      <header class="student-header">
+        <button class="btn-back" data-action="student-logout">← 换人</button>
+        <div class="student-info">
+          <button class="student-avatar-btn" id="student-avatar-display" data-action="open-avatar-picker" title="点击换头像">🧑‍🎓</button>
+          <span class="student-name-display" id="student-name-display">同学</span>
+        </div>
+        <button class="btn btn-sm btn-outline" data-action="change-student-password">🔑 改密码</button>
+      </header>
+
+      <!-- 头像选择器浮层 -->
+      <div class="avatar-picker-popup hidden" id="avatar-picker-popup">
+        <div class="avatar-picker-header">
+          <span>🐾 选择你的小动物头像</span>
+          <button class="modal-close" data-action="close-avatar-picker">✕</button>
+        </div>
+        <div class="avatar-picker-grid" id="avatar-picker-grid">
+          <!-- 由JS动态渲染 -->
+        </div>
+      </div>
+
+      <!-- 积分展示区 -->
+      <div class="points-display">
+        <div class="points-label">✨ 我的积分</div>
+        <div class="points-value" id="student-points-display">0</div>
+        <div class="points-coin">🪙</div>
+      </div>
+
+      <!-- 标签导航 -->
+      <nav class="tab-bar student-tabs">
+        <button class="tab-btn active" data-tab="student-permanent" data-action="switch-student-tab">
+          🏪 常驻商城
+        </button>
+        <button class="tab-btn" data-tab="student-limited" data-action="switch-student-tab">
+          ⏰ 限时商城
+        </button>
+        <button class="tab-btn" data-tab="student-history" data-action="switch-student-tab">
+          📋 我的记录
+        </button>
+      </nav>
+
+      <!-- 标签内容区 -->
+      <div class="tab-content" id="student-tab-content">
+        <!-- 由 JS 动态渲染 -->
+      </div>
+    </section>
+
+    <!-- ========== 弹窗：兑换确认 ========== -->
+    <div class="modal-overlay hidden" id="modal-exchange-confirm">
+      <div class="modal-dialog">
+        <div class="modal-header">
+          <h3>确认兑换</h3>
+          <button class="modal-close" data-action="close-modal">✕</button>
+        </div>
+        <div class="modal-body" id="exchange-confirm-body">
+          <!-- 由 JS 动态渲染 -->
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-outline" data-action="close-modal">取消</button>
+          <button class="btn btn-primary" id="btn-confirm-exchange">确认兑换 🎁</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========== 弹窗：通用确认 ========== -->
+    <div class="modal-overlay hidden" id="modal-generic">
+      <div class="modal-dialog modal-sm">
+        <div class="modal-header">
+          <h3 id="generic-modal-title">确认操作</h3>
+          <button class="modal-close" data-action="close-modal">✕</button>
+        </div>
+        <div class="modal-body" id="generic-modal-body">
+          <p>确定要执行此操作吗？</p>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-outline" data-action="close-modal">取消</button>
+          <button class="btn btn-danger" id="btn-generic-confirm">确认</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========== 弹窗：学生密码验证 ========== -->
+    <div class="modal-overlay hidden" id="modal-student-pin">
+      <div class="modal-dialog modal-sm">
+        <div class="modal-header">
+          <h3>🔐 验证身份</h3>
+          <button class="modal-close" data-action="close-modal">✕</button>
+        </div>
+        <div class="modal-body" style="text-align:center;">
+          <span style="font-size:3rem;display:block;" id="pin-student-avatar">🧑‍🎓</span>
+          <p style="font-weight:700;margin:0.5rem 0;" id="pin-student-name">同学</p>
+          <form data-action="student-pin-submit" style="display:flex;flex-direction:column;gap:0.6rem;align-items:center;">
+            <input type="password" id="student-pin-input" class="input-login"
+                   placeholder="请输入你的密码" autocomplete="off" maxlength="10" style="font-size:1.2rem;letter-spacing:4px;text-align:center;">
+            <p class="login-error" id="pin-error"></p>
+            <button type="submit" class="btn btn-primary btn-login">确认进入 🚀</button>
+          </form>
+          <p style="font-size:0.75rem;color:var(--color-text-lighter);margin-top:0.8rem;">不知道密码？请找老师帮忙~</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========== Toast 消息容器 ========== -->
+    <div id="toast-container" aria-live="polite"></div>
+
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
