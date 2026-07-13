@@ -178,72 +178,6 @@
   }
 
   // ==================== 3. 数据层 ====================
-  const API_BASE = '/api/data';
-  let serverPollTimer = null;
-
-  // 向服务器同步数据
-  async function syncToServer() {
-    try {
-      var payload = {
-        config: state.config,
-        students: state.students,
-        permanentItems: state.permanentItems,
-        limitedItems: state.limitedItems,
-        exchangeRecords: state.exchangeRecords,
-        _ts: Date.now()
-      };
-      await fetch(API_BASE, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-    } catch (e) {
-      // 静默失败，localStorage 仍有数据
-    }
-  }
-
-  // 从服务器拉取数据
-  async function loadFromServer() {
-    try {
-      var res = await fetch(API_BASE);
-      var data = await res.json();
-      if (data && data.config) {
-        return {
-          config: data.config,
-          students: data.students || [],
-          permanentItems: data.permanentItems || [],
-          limitedItems: data.limitedItems || [],
-          exchangeRecords: data.exchangeRecords || [],
-        };
-      }
-    } catch (e) {}
-    return null;
-  }
-
-  // 定时检查服务器更新
-  async function pollServer() {
-    try {
-      var res = await fetch(API_BASE);
-      var data = await res.json();
-      if (data && data.config && data._ts) {
-        var storedTs = loadFromLS('classgame_last_sync', 0);
-        if (data._ts > storedTs) {
-          // 服务器有新数据，更新本地
-          state.config = { ...DEFAULT_CONFIG, ...data.config };
-          state.students = data.students || [];
-          state.permanentItems = data.permanentItems || [];
-          state.limitedItems = data.limitedItems || [];
-          state.exchangeRecords = data.exchangeRecords || [];
-          saveToLS('classgame_last_sync', data._ts);
-          saveAllDataLocal();
-          if (state.currentScreen === 'teacher' || state.currentScreen === 'student' || state.currentScreen === 'student-select') {
-            renderCurrentScreen();
-          }
-        }
-      }
-    } catch (e) {}
-  }
-
   function loadFromLS(key, fallback) {
     try {
       const raw = localStorage.getItem(key);
@@ -290,16 +224,6 @@
     } else {
       localStorage.removeItem(LS_KEYS.CURRENT_STUDENT_ID);
     }
-    // 后台同步到服务器
-    syncToServer();
-  }
-
-  function saveAllDataLocal() {
-    saveToLS(LS_KEYS.CONFIG, state.config);
-    saveToLS(LS_KEYS.STUDENTS, state.students);
-    saveToLS(LS_KEYS.PERMANENT_ITEMS, state.permanentItems);
-    saveToLS(LS_KEYS.LIMITED_ITEMS, state.limitedItems);
-    saveToLS(LS_KEYS.EXCHANGE_RECORDS, state.exchangeRecords);
   }
 
   function seedDefaultData() {
@@ -1734,49 +1658,28 @@
   }
 
   // ==================== 7. 初始化 ====================
-  async function init() {
-    // 1. 先加载本地数据
-    const localData = loadAllData();
+  function init() {
+    // 加载数据
+    const data = loadAllData();
 
-    // 2. 尝试从服务器拉取最新数据
-    var serverData = await loadFromServer();
-
-    // 3. 合并：服务器优先（如果有的话）
-    if (serverData && serverData.config) {
-      state.config = { ...DEFAULT_CONFIG, ...serverData.config };
-      state.students = serverData.students;
-      state.permanentItems = serverData.permanentItems;
-      state.limitedItems = serverData.limitedItems;
-      state.exchangeRecords = serverData.exchangeRecords;
-      // 把服务器数据写入本地
-      saveToLS(LS_KEYS.CONFIG, state.config);
-      saveToLS(LS_KEYS.STUDENTS, state.students);
-      saveToLS(LS_KEYS.PERMANENT_ITEMS, state.permanentItems);
-      saveToLS(LS_KEYS.LIMITED_ITEMS, state.limitedItems);
-      saveToLS(LS_KEYS.EXCHANGE_RECORDS, state.exchangeRecords);
-    } else if (localData.config) {
-      // 服务器无数据，用本地
-      state.config = { ...DEFAULT_CONFIG, ...localData.config };
+    if (!data.config) {
+      seedDefaultData();
+    } else {
+      state.config = { ...DEFAULT_CONFIG, ...data.config };
       // 版本迁移：旧数据强制更新密码
       if (!state.config.version || state.config.version < 3) {
         state.config.teacherPassword = DEFAULT_PASSWORD;
         state.config.version = 3;
         saveToLS(LS_KEYS.CONFIG, state.config);
       }
-      state.students = localData.students || [];
-      state.permanentItems = localData.permanentItems || [];
-      state.limitedItems = localData.limitedItems || [];
-      state.exchangeRecords = localData.exchangeRecords || [];
-      // 把本地数据推送到服务器
-      syncToServer();
-    } else {
-      // 都没数据，初始化
-      seedDefaultData();
-      syncToServer();
+      state.students = data.students || [];
+      state.permanentItems = data.permanentItems || [];
+      state.limitedItems = data.limitedItems || [];
+      state.exchangeRecords = data.exchangeRecords || [];
+      state.currentStudentId = data.currentStudentId || null;
     }
 
-    // 恢复学生登录状态（仅本地）
-    state.currentStudentId = localData.currentStudentId || null;
+    // 如果有上次登录的学生，直接跳到学生面板
     if (state.currentStudentId && getById(state.students, state.currentStudentId)) {
       state.currentScreen = 'student';
     }
@@ -1787,7 +1690,7 @@
     setupFileImport();
     setupKeyboard();
 
-    // 跨标签页同步
+    // 监听 storage 事件（跨标签页同步）
     window.addEventListener('storage', function (e) {
       if (e.key && e.key.startsWith('classgame_')) {
         const fresh = loadAllData();
@@ -1802,10 +1705,7 @@
       }
     });
 
-    // 定时从服务器拉取更新（每3秒）
-    serverPollTimer = setInterval(pollServer, 3000);
-
-    // 初始渲染
+    // 初始渲染（用 navigateTo 确保屏幕正确切换）
     navigateTo(state.currentScreen);
   }
 
