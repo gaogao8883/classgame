@@ -178,11 +178,27 @@
   }
 
   // ==================== 3. 数据层 ====================
-  const CLOUD_URL = 'https://jsonblob.com/api/jsonBlob/019f5b51-03c5-7b99-be0f-f3b153b5c6ba';
+  const GH_TOKEN = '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';
+  const GH_API = 'https://api.github.com/repos/gaogao8883/classgame/contents/data.json';
   let cloudPollTimer = null;
-  let cloudEtag = null;
+  let cloudSha = null;
 
-  // 同步到云端
+  var lastSyncOk = false;
+  function setSyncStatus(ok) {
+    lastSyncOk = ok;
+    var el = document.getElementById('sync-status');
+    if (!el) return;
+    if (ok) {
+      el.className = 'sync-ok';
+      document.getElementById('sync-dot').textContent = '🟢';
+      document.getElementById('sync-text').textContent = '已同步';
+    } else {
+      el.className = 'sync-err';
+      document.getElementById('sync-dot').textContent = '🔴';
+      document.getElementById('sync-text').textContent = '未连接';
+    }
+  }
+
   async function syncToCloud() {
     try {
       var payload = {
@@ -193,21 +209,46 @@
         exchangeRecords: state.exchangeRecords,
         _ts: Date.now()
       };
-      var headers = { 'Content-Type': 'application/json' };
-      var res = await fetch(CLOUD_URL, {
-        method: 'PUT', headers: headers, body: JSON.stringify(payload)
+      var body = {
+        message: 'update data',
+        content: btoa(unescape(encodeURIComponent(JSON.stringify(payload))))
+      };
+      if (cloudSha) body.sha = cloudSha;
+      var res = await fetch(GH_API, {
+        method: 'PUT',
+        headers: {
+          'Authorization': 'token ' + GH_TOKEN,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(body)
       });
-      if (res.ok) cloudEtag = res.headers.get('ETag') || null;
-    } catch (e) { /* 静默 */ }
+      if (res.ok) {
+        var result = await res.json();
+        cloudSha = result.content ? result.content.sha : cloudSha;
+        setSyncStatus(true);
+      } else {
+        console.log('GH PUT failed:', res.status);
+        setSyncStatus(false);
+      }
+    } catch (e) {
+      console.log('GH PUT error:', e.message);
+      setSyncStatus(false);
+    }
   }
 
-  // 从云端加载
   async function loadFromCloud() {
     try {
-      var res = await fetch(CLOUD_URL + '?t=' + Date.now());
-      if (!res.ok) return null;
-      cloudEtag = res.headers.get('ETag') || null;
-      var data = await res.json();
+      var res = await fetch(GH_API + '?t=' + Date.now(), {
+        headers: { 'Authorization': 'token ' + GH_TOKEN }
+      });
+      if (!res.ok) { console.log('GH GET failed:', res.status); return null; }
+      var file = await res.json();
+      cloudSha = file.sha;
+      var content = file.content;
+      // GitHub API returns base64
+      var json = decodeURIComponent(escape(atob(content.replace(/\s/g, ''))));
+      var data = JSON.parse(json);
+      setSyncStatus(true);
       if (data && data.config) {
         return {
           config: data.config,
@@ -218,18 +259,24 @@
           _ts: data._ts || 0
         };
       }
-    } catch (e) {}
+    } catch (e) {
+      console.log('GH GET error:', e.message);
+      setSyncStatus(false);
+    }
     return null;
   }
 
-  // 定时检查云端更新
   async function pollCloud() {
     try {
-      var res = await fetch(CLOUD_URL + '?t=' + Date.now());
-      if (!res.ok) return;
-      var newEtag = res.headers.get('ETag') || null;
-      if (newEtag && newEtag !== cloudEtag) {
-        var data = await res.json();
+      var res = await fetch(GH_API + '?t=' + Date.now(), {
+        headers: { 'Authorization': 'token ' + GH_TOKEN }
+      });
+      if (!res.ok) { setSyncStatus(false); return; }
+      var file = await res.json();
+      if (file.sha !== cloudSha) {
+        var content = file.content;
+        var json = decodeURIComponent(escape(atob(content.replace(/\s/g, ''))));
+        var data = JSON.parse(json);
         if (data && data.config && data._ts) {
           var storedTs = loadFromLS('classgame_last_cloud', 0);
           if (data._ts > storedTs) {
@@ -238,16 +285,19 @@
             state.permanentItems = data.permanentItems || [];
             state.limitedItems = data.limitedItems || [];
             state.exchangeRecords = data.exchangeRecords || [];
-            cloudEtag = newEtag;
+            cloudSha = file.sha;
             saveToLS('classgame_last_cloud', data._ts);
             saveAllDataLocal();
+            setSyncStatus(true);
             if (state.currentScreen === 'teacher' || state.currentScreen === 'student' || state.currentScreen === 'student-select') {
               renderCurrentScreen();
             }
           }
         }
+      } else {
+        setSyncStatus(true);
       }
-    } catch (e) {}
+    } catch (e) { setSyncStatus(false); }
   }
 
   function loadFromLS(key, fallback) {

@@ -1758,6 +1758,31 @@ a {
   animation: confettiPiece 1s ease-out forwards;
 }
 
+/* ==================== 22b. 同步状态指示灯 ==================== */
+#sync-status {
+  position: fixed;
+  bottom: 12px;
+  right: 12px;
+  z-index: 300;
+  background: var(--color-bg-card);
+  border-radius: var(--radius-full);
+  padding: 6px 14px;
+  box-shadow: var(--shadow-md);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: default;
+}
+
+#sync-dot {
+  font-size: 0.8rem;
+}
+
+#sync-status.sync-ok #sync-dot { filter: none; }
+#sync-status.sync-err #sync-dot { animation: pulse 1s infinite; }
+
 /* ==================== 23. 响应式设计 ==================== */
 @media (max-width: 768px) {
   .app-title {
