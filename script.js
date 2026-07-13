@@ -183,6 +183,23 @@
   let cloudEtag = null;
 
   // 同步到云端
+  var lastSyncOk = false;
+
+  function setSyncStatus(ok) {
+    lastSyncOk = ok;
+    var el = document.getElementById('sync-status');
+    if (!el) return;
+    if (ok) {
+      el.className = 'sync-ok';
+      document.getElementById('sync-dot').textContent = '🟢';
+      document.getElementById('sync-text').textContent = '已同步';
+    } else {
+      el.className = 'sync-err';
+      document.getElementById('sync-dot').textContent = '🔴';
+      document.getElementById('sync-text').textContent = '未连接';
+    }
+  }
+
   async function syncToCloud() {
     try {
       var payload = {
@@ -197,17 +214,27 @@
       var res = await fetch(CLOUD_URL, {
         method: 'PUT', headers: headers, body: JSON.stringify(payload)
       });
-      if (res.ok) cloudEtag = res.headers.get('ETag') || null;
-    } catch (e) { /* 静默 */ }
+      if (res.ok) {
+        cloudEtag = res.headers.get('ETag') || null;
+        setSyncStatus(true);
+      } else {
+        console.log('cloud PUT failed:', res.status);
+        setSyncStatus(false);
+      }
+    } catch (e) {
+      console.log('cloud PUT error:', e.message);
+      setSyncStatus(false);
+    }
   }
 
   // 从云端加载
   async function loadFromCloud() {
     try {
       var res = await fetch(CLOUD_URL + '?t=' + Date.now());
-      if (!res.ok) return null;
+      if (!res.ok) { console.log('cloud GET failed:', res.status); return null; }
       cloudEtag = res.headers.get('ETag') || null;
       var data = await res.json();
+      setSyncStatus(true);
       if (data && data.config) {
         return {
           config: data.config,
@@ -218,7 +245,10 @@
           _ts: data._ts || 0
         };
       }
-    } catch (e) {}
+    } catch (e) {
+      console.log('cloud GET error:', e.message);
+      setSyncStatus(false);
+    }
     return null;
   }
 
@@ -226,7 +256,8 @@
   async function pollCloud() {
     try {
       var res = await fetch(CLOUD_URL + '?t=' + Date.now());
-      if (!res.ok) return;
+      if (!res.ok) { setSyncStatus(false); return; }
+      setSyncStatus(true);
       var newEtag = res.headers.get('ETag') || null;
       if (newEtag && newEtag !== cloudEtag) {
         var data = await res.json();
@@ -247,7 +278,9 @@
           }
         }
       }
-    } catch (e) {}
+    } catch (e) {
+      setSyncStatus(false);
+    }
   }
 
   function loadFromLS(key, fallback) {
