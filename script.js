@@ -1769,7 +1769,6 @@
       syncToCloud();
     } else {
       seedDefaultData();
-      syncToCloud();
     }
 
     // 恢复学生登录
