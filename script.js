@@ -178,6 +178,78 @@
   }
 
   // ==================== 3. 数据层 ====================
+  const CLOUD_URL = 'https://jsonblob.com/api/jsonBlob/019f5b51-03c5-7b99-be0f-f3b153b5c6ba';
+  let cloudPollTimer = null;
+  let cloudEtag = null;
+
+  // 同步到云端
+  async function syncToCloud() {
+    try {
+      var payload = {
+        config: state.config,
+        students: state.students,
+        permanentItems: state.permanentItems,
+        limitedItems: state.limitedItems,
+        exchangeRecords: state.exchangeRecords,
+        _ts: Date.now()
+      };
+      var headers = { 'Content-Type': 'application/json' };
+      var res = await fetch(CLOUD_URL, {
+        method: 'PUT', headers: headers, body: JSON.stringify(payload)
+      });
+      if (res.ok) cloudEtag = res.headers.get('ETag') || null;
+    } catch (e) { /* 静默 */ }
+  }
+
+  // 从云端加载
+  async function loadFromCloud() {
+    try {
+      var res = await fetch(CLOUD_URL + '?t=' + Date.now());
+      if (!res.ok) return null;
+      cloudEtag = res.headers.get('ETag') || null;
+      var data = await res.json();
+      if (data && data.config) {
+        return {
+          config: data.config,
+          students: data.students || [],
+          permanentItems: data.permanentItems || [],
+          limitedItems: data.limitedItems || [],
+          exchangeRecords: data.exchangeRecords || [],
+          _ts: data._ts || 0
+        };
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  // 定时检查云端更新
+  async function pollCloud() {
+    try {
+      var res = await fetch(CLOUD_URL + '?t=' + Date.now());
+      if (!res.ok) return;
+      var newEtag = res.headers.get('ETag') || null;
+      if (newEtag && newEtag !== cloudEtag) {
+        var data = await res.json();
+        if (data && data.config && data._ts) {
+          var storedTs = loadFromLS('classgame_last_cloud', 0);
+          if (data._ts > storedTs) {
+            state.config = { ...DEFAULT_CONFIG, ...data.config };
+            state.students = data.students || [];
+            state.permanentItems = data.permanentItems || [];
+            state.limitedItems = data.limitedItems || [];
+            state.exchangeRecords = data.exchangeRecords || [];
+            cloudEtag = newEtag;
+            saveToLS('classgame_last_cloud', data._ts);
+            saveAllDataLocal();
+            if (state.currentScreen === 'teacher' || state.currentScreen === 'student' || state.currentScreen === 'student-select') {
+              renderCurrentScreen();
+            }
+          }
+        }
+      }
+    } catch (e) {}
+  }
+
   function loadFromLS(key, fallback) {
     try {
       const raw = localStorage.getItem(key);
@@ -224,6 +296,16 @@
     } else {
       localStorage.removeItem(LS_KEYS.CURRENT_STUDENT_ID);
     }
+    // 后台同步到云端
+    syncToCloud();
+  }
+
+  function saveAllDataLocal() {
+    saveToLS(LS_KEYS.CONFIG, state.config);
+    saveToLS(LS_KEYS.STUDENTS, state.students);
+    saveToLS(LS_KEYS.PERMANENT_ITEMS, state.permanentItems);
+    saveToLS(LS_KEYS.LIMITED_ITEMS, state.limitedItems);
+    saveToLS(LS_KEYS.EXCHANGE_RECORDS, state.exchangeRecords);
   }
 
   function seedDefaultData() {
@@ -1658,28 +1740,39 @@
   }
 
   // ==================== 7. 初始化 ====================
-  function init() {
-    // 加载数据
-    const data = loadAllData();
+  async function init() {
+    // 1. 先加载本地数据
+    const localData = loadAllData();
 
-    if (!data.config) {
-      seedDefaultData();
-    } else {
-      state.config = { ...DEFAULT_CONFIG, ...data.config };
-      // 版本迁移：旧数据强制更新密码
+    // 2. 尝试从云端拉取
+    var cloudData = await loadFromCloud();
+
+    // 3. 合并：云端优先
+    if (cloudData && cloudData.config) {
+      state.config = { ...DEFAULT_CONFIG, ...cloudData.config };
+      state.students = cloudData.students;
+      state.permanentItems = cloudData.permanentItems;
+      state.limitedItems = cloudData.limitedItems;
+      state.exchangeRecords = cloudData.exchangeRecords;
+      saveAllDataLocal();
+    } else if (localData.config) {
+      state.config = { ...DEFAULT_CONFIG, ...localData.config };
       if (!state.config.version || state.config.version < 3) {
         state.config.teacherPassword = DEFAULT_PASSWORD;
         state.config.version = 3;
         saveToLS(LS_KEYS.CONFIG, state.config);
       }
-      state.students = data.students || [];
-      state.permanentItems = data.permanentItems || [];
-      state.limitedItems = data.limitedItems || [];
-      state.exchangeRecords = data.exchangeRecords || [];
-      state.currentStudentId = data.currentStudentId || null;
+      state.students = localData.students || [];
+      state.permanentItems = localData.permanentItems || [];
+      state.limitedItems = localData.limitedItems || [];
+      state.exchangeRecords = localData.exchangeRecords || [];
+      syncToCloud();
+    } else {
+      seedDefaultData();
     }
 
-    // 如果有上次登录的学生，直接跳到学生面板
+    // 恢复学生登录
+    state.currentStudentId = localData.currentStudentId || null;
     if (state.currentStudentId && getById(state.students, state.currentStudentId)) {
       state.currentScreen = 'student';
     }
@@ -1690,10 +1783,9 @@
     setupFileImport();
     setupKeyboard();
 
-    // 监听 storage 事件（跨标签页同步）
     window.addEventListener('storage', function (e) {
       if (e.key && e.key.startsWith('classgame_')) {
-        const fresh = loadAllData();
+        var fresh = loadAllData();
         state.config = { ...DEFAULT_CONFIG, ...fresh.config };
         state.students = fresh.students;
         state.permanentItems = fresh.permanentItems;
@@ -1705,7 +1797,10 @@
       }
     });
 
-    // 初始渲染（用 navigateTo 确保屏幕正确切换）
+    // 定时同步（每3秒检查云端更新）
+    cloudPollTimer = setInterval(pollCloud, 3000);
+
+    // 初始渲染
     navigateTo(state.currentScreen);
   }
 
